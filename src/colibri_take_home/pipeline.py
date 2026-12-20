@@ -1,6 +1,6 @@
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-from delta import configure_spark_with_delta_pip
+from delta import DeltaTable, configure_spark_with_delta_pip
 
 from colibri_take_home.ingestion import ingest_data
 from colibri_take_home.cleaning import clean_data
@@ -68,6 +68,21 @@ def main():
             .format("delta")
             .load(str(SILVER_DIR))
         )
+
+        # Check whether the Gold statistics table already exists
+        # - If it does, we only need to process the latest 8 days of data
+        # - If it doesn't, we process the entire Silver dataset
+        if DeltaTable.isDeltaTable(spark, str(GOLD_DIR / "daily_statistics_latest")):
+            latest_date = silver_table_df.agg(
+                F.max(F.to_date("timestamp"))
+            ).first()[0]
+
+            silver_table_df = silver_table_df.filter(
+                F.to_date("timestamp") >= F.date_sub(
+                    F.lit(latest_date), 7
+                )
+            )
+
         # Calculate daily statistics and identify anomalies
         stats_df = calculate_daily_statistics(
             silver_table_df
@@ -76,7 +91,7 @@ def main():
 
         # Add time of processing to the tables
         processed_at = F.current_timestamp()
-        
+
         stats_df = stats_df.withColumn(
             "processed_at",
             processed_at
