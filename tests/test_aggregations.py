@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from colibri_take_home.aggregations import (
     calculate_daily_statistics,
     identify_anomalies,
@@ -23,29 +25,31 @@ def test_calculate_daily_statistics(spark):
     assert result["max_power_output"] == 6.0
     assert result["avg_power_output"] == 4.0
     assert result["reading_count"] == 3
+    assert result["is_complete_day"] is False
 
 
 def test_identify_anomalies(spark):
-    # 14 normal turbines and one unusually high turbine
-    data = [
-        ("2022-03-01", turbine_id, 3.0, 24)
-        for turbine_id in range(1, 15)
-    ]
-    data.append(("2022-03-01", 15, 10.0, 24))
+    # 7 days normal outputs, followed by an unusually high output
+    data = []
 
-    # Incomplete turbine should not be evaluated
-    data.append(("2022-03-01", 16, 20.0, 12))
+    daily_outputs = [10.0, 12.0, 11.0, 9.0, 10.5, 11.5, 10.0]
 
-    stats_df = spark.createDataFrame(
-        data,
-        ["date", "turbine_id", "avg_power_output", "reading_count"]
+    for day, output in enumerate(daily_outputs, start=1):
+        data.append(
+            (datetime(2022, 3, day), 1, output)
+        )
+
+    data.append(
+        (datetime(2022, 3, 8), 1, 20.0)
     )
 
-    result = identify_anomalies(stats_df)
+    df = spark.createDataFrame(
+        data,
+        ["timestamp", "turbine_id", "power_output"]
+    )
 
-    anomalies = [
-        row["turbine_id"]
-        for row in result.collect()
-    ]
+    stats_df = calculate_daily_statistics(df)
+    anomalies_df = identify_anomalies(stats_df)
 
-    assert anomalies == [15]
+    assert anomalies_df.count() == 1
+    assert anomalies_df.first()["date"] == datetime(2022, 3, 8).date()

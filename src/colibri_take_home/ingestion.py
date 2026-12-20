@@ -30,6 +30,12 @@ def ingest_data(spark):
         dataframes
     )
 
-    combined_df.write.mode("overwrite").parquet(str(BRONZE_DIR))
+    (
+        combined_df
+        .write
+        .format("delta")
+        .mode("overwrite")
+        .save(str(BRONZE_DIR))
+    )
 
     return combined_df

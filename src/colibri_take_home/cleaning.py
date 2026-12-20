@@ -1,15 +1,15 @@
-
 from pyspark.sql import functions as F
-
-from colibri_take_home.config import (
-    QUARANTINE_DIR,
-    SILVER_DIR
-)
 
 
 def clean_data(df):
-    # Parse timestamps
-    df = df.withColumn("timestamp", F.to_timestamp("timestamp"))
+    # Convert to timestamp without timezone (NTZ) to avoid timezone issues
+    df = df.withColumn(
+        "timestamp",
+        F.to_timestamp_ntz(
+            F.col("timestamp"),
+            F.lit("yyyy-MM-dd HH:mm:ss")
+        )
+    )
 
     # Identify duplicate turbine readings
     duplicate_keys = (
@@ -41,9 +41,5 @@ def clean_data(df):
 
     rejected_df = df.filter(invalid_conditions)
     clean_df = df.filter(~invalid_conditions).drop("is_duplicate")
-
-    # Store Silver and quarantined records
-    clean_df.write.mode("overwrite").parquet(str(SILVER_DIR))
-    rejected_df.write.mode("overwrite").parquet(str(QUARANTINE_DIR))
 
     return clean_df, rejected_df
